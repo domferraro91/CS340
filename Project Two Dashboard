@@ -1,0 +1,486 @@
+# Setup the Jupyter version of Dash
+from jupyter_dash import JupyterDash
+
+# Configure the necessary Python module imports for dashboard components
+import dash_leaflet as dl
+from dash import dcc, html
+import plotly.express as px
+from dash import dash_table
+from dash.dependencies import Input, Output, State
+import base64
+JupyterDash.infer_jupyter_proxy_config()
+
+# Configure OS routines
+import os
+
+# Configure the plotting routines
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+
+
+#### FIX ME #####
+# change animal_shelter and AnimalShelter to match your CRUD Python module file name and class name
+from CRUD_Python_Module import AnimalShelter
+
+###########################
+# Data Manipulation / Model
+###########################
+# FIX ME update with your username and password and CRUD Python module name
+
+username = "aacuser"
+password = "password"
+
+# Connect to database via CRUD Module
+db = AnimalShelter(username, password)
+
+# class read method must support return of list object and accept projection json input
+# sending the read method an empty document requests all documents be returned
+df = pd.DataFrame.from_records(db.read({}))
+
+# MongoDB v5+ is going to return the '_id' column and that is going to have an 
+# invlaid object type of 'ObjectID' - which will cause the data_table to crash - so we remove
+# it in the dataframe here. The df.drop command allows us to drop the column. If we do not set
+# inplace=True - it will reeturn a new dataframe that does not contain the dropped column(s)
+df.drop(columns=['_id'],inplace=True)
+
+## Debug
+# print(len(df.to_dict(orient='records')))
+# print(df.columns)
+
+###########################
+# Rescue Classification Queries
+###########################
+
+# WATER RESCUE
+# Breeds: Labrador Retriever Mix, Chesapeake Bay Retriever,
+# Newfoundland
+# Sex: Intact Female
+# Age: 26 to 156 weeks
+
+water_rescue = {
+    "breed": {
+        "$in": [
+            "Labrador Retriever Mix",
+            "Chesapeake Bay Retriever",
+            "Newfoundland"
+        ]
+    },
+
+    "sex_upon_outcome": "Intact Female",
+
+    "age_upon_outcome_in_weeks": {
+        "$gte": 26,
+        "$lte": 156
+    }
+}
+
+
+# MOUNTAIN OR WILDERNESS RESCUE
+# Breeds: German Shepherd, Alaskan Malamute,
+# Old English Sheepdog, Siberian Husky, Rottweiler
+# Sex: Intact Male
+# Age: 26 to 156 weeks
+
+mountain_rescue = {
+    "breed": {
+        "$in": [
+            "German Shepherd",
+            "Alaskan Malamute",
+            "Old English Sheepdog",
+            "Siberian Husky",
+            "Rottweiler"
+        ]
+    },
+
+    "sex_upon_outcome": "Intact Male",
+
+    "age_upon_outcome_in_weeks": {
+        "$gte": 26,
+        "$lte": 156
+    }
+}
+
+
+# DISASTER OR INDIVIDUAL TRACKING
+# Breeds: Doberman Pinscher, German Shepherd,
+# Golden Retriever, Bloodhound, Rottweiler
+# Sex: Intact Male
+# Age: 20 to 300 weeks
+
+disaster_rescue = {
+    "breed": {
+        "$in": [
+            "Doberman Pinscher",
+            "German Shepherd",
+            "Golden Retriever",
+            "Bloodhound",
+            "Rottweiler"
+        ]
+    },
+
+    "sex_upon_outcome": "Intact Male",
+
+    "age_upon_outcome_in_weeks": {
+        "$gte": 20,
+        "$lte": 300
+    }
+}
+
+#########################
+# Dashboard Layout / View
+#########################
+app = JupyterDash(__name__)
+
+image_filename = 'Grazioso Salvare Logo.png'
+encoded_image = base64.b64encode(open(image_filename, 'rb').read())
+
+if os.path.exists(image_filename):
+
+    with open(image_filename, 'rb') as image_file:
+
+        encoded_image = base64.b64encode(
+            image_file.read()
+        ).decode()
+
+    logo = html.A(
+        html.Img(
+            src='data:image/png;base64,{}'.format(encoded_image),
+
+            style={
+                'height': '100px',
+                'width': 'auto'
+            }
+        ),
+
+        href='https://www.snhu.edu',
+
+        target='_blank'
+    )
+
+else:
+
+    logo = html.H3("Grazioso Salvare Logo")
+
+app.layout = html.Div([
+    
+    html.Div([
+        html.Div(logo, style={'display': 'inline-block'}),
+        html.Div([
+            html.H1(
+                "Grazioso Salvare Animal Rescue Dashboard",
+                style={'color': '#003366'}
+            ),
+            html.H4("Developer: Domenic Ferraro")
+        ], style={
+            'display': 'inline-block',
+            'verticalAlign': 'top',
+            'marginLeft': '30px'
+        })
+    ]),
+
+    html.Hr(),
+
+    html.Label(
+        "Select Rescue Classification:",
+        style={'fontWeight': 'bold'}
+    ),
+
+    dcc.Dropdown(
+        id='filter-type',
+        options=[
+            {'label': 'All Animals (Reset)', 'value': 'Reset'},
+            {'label': 'Water Rescue', 'value': 'Water Rescue'},
+            {
+                'label': 'Mountain or Wilderness Rescue',
+                'value': 'Mountain or Wilderness Rescue'
+            },
+            {
+                'label': 'Disaster or Individual Tracking',
+                'value': 'Disaster or Individual Tracking'
+            }
+        ],
+        value='Reset',
+        clearable=False
+    ),
+
+    html.Hr(),
+
+    dash_table.DataTable(
+        id='datatable-id',
+
+        columns=[
+            {
+                "name": i,
+                "id": i,
+                "deletable": False,
+                "selectable": True
+            }
+            for i in df.columns
+        ],
+
+        data=df.to_dict('records'),
+
+        page_size=10,
+        page_action='native',
+        sort_action='native',
+        filter_action='native',
+        row_selectable='single',
+        selected_rows=[],
+
+        style_table={
+            'overflowX': 'auto'
+        },
+
+        style_header={
+            'backgroundColor': '#003366',
+            'color': 'white',
+            'fontWeight': 'bold'
+        },
+
+        style_cell={
+            'textAlign': 'left',
+            'padding': '8px',
+            'minWidth': '100px',
+            'maxWidth': '250px',
+            'whiteSpace': 'normal'
+        },
+
+        style_data_conditional=[
+            {
+                'if': {'row_index': 'odd'},
+                'backgroundColor': '#F2F2F2'
+            }
+        ]
+    ),
+
+    html.Br(),
+    html.Hr(),
+
+   html.Div(
+
+    style={
+        'display': 'grid',
+        'gridTemplateColumns': 'repeat(auto-fit, minmax(350px, 1fr))',
+        'gap': '20px',
+        'width': '100%',
+        'alignItems': 'start'
+    },
+
+    children=[
+
+        # Breed distribution pie chart
+        html.Div(
+            id='graph-id',
+            style={
+                'width': '100%',
+                'minWidth': '0'
+            }
+        ),
+
+        # Animal geolocation map
+        html.Div(
+            id='map-id',
+            style={
+                'width': '100%',
+                'minWidth': '0'
+            }
+        )
+
+    ]
+
+)
+    
+])
+
+#############################################
+# Interaction Between Components / Controller
+#############################################
+
+@app.callback(Output('datatable-id','data'),
+              [Input('filter-type', 'value')])
+
+def update_dashboard(filter_type):
+
+    # Select MongoDB query
+    if filter_type == 'Water Rescue':
+
+        query = water_rescue
+
+    elif filter_type == 'Mountain or Wilderness Rescue':
+
+        query = mountain_rescue
+
+    elif filter_type == 'Disaster or Individual Tracking':
+
+        query = disaster_rescue
+
+    else:
+
+        # Reset displays all animals
+        query = {}
+
+
+    # Retrieve filtered MongoDB records
+    results = db.read(query)
+
+    filtered_df = pd.DataFrame.from_records(results)
+
+
+    # Remove ObjectID
+    if '_id' in filtered_df.columns:
+
+        filtered_df.drop(columns=['_id'], inplace=True)
+
+
+    return filtered_df.to_dict('records')
+
+@app.callback(
+
+    Output('graph-id', 'children'),
+
+    Input('datatable-id', 'derived_virtual_data')
+
+)
+
+def update_graphs(viewData):
+
+    if not viewData:
+        return html.Div("No animal records available.")
+
+    dff = pd.DataFrame.from_dict(viewData)
+
+    if 'breed' not in dff.columns:
+        return html.Div("Breed information unavailable.")
+
+    # Count animals by breed
+    breed_counts = dff['breed'].value_counts()
+
+    # Display the 10 most common breeds
+    top_breeds = breed_counts.head(10).copy()
+
+    # Group all remaining breeds into Other
+    if len(breed_counts) > 10:
+        other_count = breed_counts.iloc[10:].sum()
+        top_breeds.loc['Other'] = other_count
+
+    # Prepare chart data
+    breed_data = top_breeds.reset_index()
+    breed_data.columns = ['Breed', 'Count']
+
+    # Create pie chart
+    figure = px.pie(
+        breed_data,
+        names='Breed',
+        values='Count',
+        title='Animal Breed Distribution',
+        hole=0.35
+    )
+
+    figure.update_traces(
+        textposition='inside',
+        textinfo='percent',
+        hovertemplate=(
+            '<b>%{label}</b><br>'
+            'Animals: %{value}<br>'
+            'Percentage: %{percent}'
+            '<extra></extra>'
+        )
+    )
+
+    figure.update_layout(
+        height=500,
+        margin=dict(l=20, r=20, t=60, b=20),
+        legend_title_text='Breed',
+        uniformtext_minsize=10,
+        uniformtext_mode='hide'
+    )
+
+    return dcc.Graph(
+        figure=figure,
+        style={'width': '100%'}
+    )
+    
+#This callback will highlight a cell on the data table when the user selects it
+@app.callback(
+    Output('datatable-id', 'style_data_conditional'),
+    Input('datatable-id', 'selected_columns')
+)
+def update_styles(selected_columns):
+
+    if not selected_columns:
+        return []
+
+    return [
+        {
+            'if': {'column_id': column},
+            'backgroundColor': '#D2F3FF'
+        }
+        for column in selected_columns
+    ]
+
+
+# This callback will update the geo-location chart for the selected data entry
+# derived_virtual_data will be the set of data available from the datatable in the form of 
+# a dictionary.
+# derived_virtual_selected_rows will be the selected row(s) in the table in the form of
+# a list. For this application, we are only permitting single row selection so there is only
+# one value in the list.
+# The iloc method allows for a row, column notation to pull data from the datatable
+@app.callback(
+    Output('map-id', 'children'),
+    [
+        Input('datatable-id', 'derived_virtual_data'),
+        Input('datatable-id', 'derived_virtual_selected_rows')
+    ]
+)
+def update_map(viewData, selected_rows):
+
+    if not viewData:
+        return html.Div("No animal locations available.")
+
+    dff = pd.DataFrame.from_dict(viewData)
+
+    if not {'location_lat', 'location_long'}.issubset(dff.columns):
+        return html.Div(
+            "Location coordinates unavailable. Check database column names."
+        )
+
+    row = selected_rows[0] if selected_rows else 0
+
+    if row >= len(dff):
+        row = 0
+
+    latitude = dff.iloc[row]['location_lat']
+    longitude = dff.iloc[row]['location_long']
+
+    if pd.isna(latitude) or pd.isna(longitude):
+        return html.Div("Selected animal has no valid coordinates.")
+
+    breed = dff.iloc[row].get('breed', 'Unknown')
+    name = dff.iloc[row].get('name', 'Unknown')
+
+    return dl.Map(
+        style={
+            'width': '100%',
+            'height': '500px'
+        },
+        center=[latitude, longitude],
+        zoom=10,
+        children=[
+            dl.TileLayer(),
+            dl.Marker(
+                position=[latitude, longitude],
+                children=[
+                    dl.Tooltip(str(breed)),
+                    dl.Popup([
+                        html.H4("Animal Information"),
+                        html.P("Name: " + str(name)),
+                        html.P("Breed: " + str(breed))
+                    ])
+                ]
+            )
+        ]
+    )
+# Run app and display result in jupyterlab mode, note, if you have previously run a prior app, the default port of 8050 may not be available, if so, try setting an alternate port.
+app.run_server() 
